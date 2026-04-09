@@ -1,7 +1,7 @@
 `include "ctrl_signal_def.v"
 module MUX_3to1(X,Y,Z,control,out);
     input [4:0] X;      //rd
-    input [4:0] Y;      //预留输入
+    input [4:0] Y;      //rd (I-type也写rd)
     input [4:0] Z;      //预留输入
     input [1:0] control;//选择控制信号
     output reg[4:0] out;//输出选择结果

@@ -40,7 +40,7 @@
 `define INSTR_NOR_FUNCT    6'b100111  // NOR指令的Funct
 `define INSTR_SLL_FUNCT    10'b0000000_001  // SLL (逻辑左移) 指令的Funct
 `define INSTR_SRL_FUNCT    10'b0000000_101  // SRL (逻辑右移) 指令的Funct
-`define INSTR_SRA_FUNCT    10'b1000000_101  // SRA (算术右移) 指令的Funct
+`define INSTR_SRA_FUNCT    10'b0100000_101  // SRA (算术右移) 指令的Funct
 `define INSTR_SRLV_FUNCT   6'b000110  // SRLV (可变逻辑右移) 指令的Funct
 `define INSTR_SRAV_FUNCT   6'b000111  // SRAV (可变算术右移) 指令的Funct
 `define INSTR_SLLV_FUNCT   6'b000100  // SLLV (可变逻辑左移) 指令的Funct

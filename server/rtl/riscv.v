@@ -1,4 +1,5 @@
 `timescale 1ns / 1ps
+`include "instruction_def.v"
 module riscv(clk, rst);
     input clk, rst;
 
@@ -20,6 +21,15 @@ module riscv(clk, rst);
     wire [31:0] WD;
     wire [31:0] RD1, RD1_r, RD2, RD2_r;
     wire [31:0] A, B, ALU_result, ALU_result_r;
+
+    // 保存取指时的PC值,供branch/jump使用
+    reg [31:0] PC_IF;
+    always @(posedge clk or posedge rst) begin
+        if (rst)
+            PC_IF <= 32'h0;
+        else if (IRWrite) // IF阶段保存当前PC
+            PC_IF <= PC;
+    end
 
     assign opcode  = out_ins[6:0];
     assign Funct3  = out_ins[14:12];
@@ -46,9 +56,10 @@ module riscv(clk, rst);
         .clk(clk), .rst(rst), .PCWrite(PCWrite), .NPC(NPC), .PC(PC)
     );
 
-    // 实例化 NPC
+    // 实例化 NPC (PC用于顺序执行, PC_IF用于branch/jump偏移)
     NPC U_NPC (
-        .PC(PC), .NPCOp(NPCOp), .Offset12(Offset), .Offset20(Offset20), .rs(RD1[31:2]), .PCA4(PCA4), .NPC(NPC)
+        .PC(PC), .PC_IF(PC_IF), .NPCOp(NPCOp), .Offset12(Offset), .Offset20(Offset20),
+        .rs(RD1_r), .jalr_target(ALU_result), .PCA4(PCA4), .NPC(NPC)
     );
 
     // 实例化 IM
@@ -67,39 +78,39 @@ module riscv(clk, rst);
         .RFWrite(RFWrite), .RD1(RD1), .RD2(RD2)
     );
 
-    // 实例化 MUX_3to1
+    // 实例化 MUX_3to1 (写寄存器地址选择)
     MUX_3to1 U_MUX_3to1 (
-        .X(rd), .Y(5'd0), .Z(5'd31),
+        .X(rd), .Y(rd), .Z(5'd31),
         .control(RegSel), .out(WR)
     );
 
-    // 实例化 MUX_3to1_LMD
+    // 实例化 MUX_3to1_LMD (写回数据选择)
     MUX_3to1_LMD U_MUX_3to1_LMD (
-        .X(ALU_result_r), .Y(DR_out), .Z(PCA4),
+        .X(ALU_result_r), .Y(DR_out), .Z(PC_IF + 32'd4),
         .control(WDSel), .out(WD)
     );
 
-    // 实例化 Flopr
+    // 实例化 Flopr (锁存rs1)
     Flopr U_A (
         .clk(clk), .rst(rst), .in_data(RD1), .out_data(RD1_r)
     );
 
-    // 实例化 Flopr
+    // 实例化 Flopr (锁存rs2)
     Flopr U_B (
         .clk(clk), .rst(rst), .in_data(RD2), .out_data(RD2_r)
     );
 
     // 实例化 EXT
     EXT U_EXT (
-        .imm_in(Imm12), .ExtSel(ExtSel), .imm_out(Imm32)
+        .imm_in(Offset), .ExtSel(ExtSel), .imm_out(Imm32)
     );
 
-    // 实例化 MUX_2to1_A
+    // 实例化 MUX_2to1_A (ALU A输入选择)
     MUX_2to1_A U_MUX_2to1_A (
         .X(RD1_r), .Y(32'h0), .control(ALUSrcA), .out(A)
     );
 
-    // 实例化 MUX_2to1_B
+    // 实例化 MUX_3to1_B (ALU B输入选择)
     MUX_3to1_B U_MUX_3to1_B (
         .X(RD2_r), .Y(Imm32), .Z(Offset), .control(ALUSrcB), .out(B)
     );
@@ -109,7 +120,7 @@ module riscv(clk, rst);
         .A(A), .B(B), .ALUOp(ALUOp), .ALU_result(ALU_result), .zero(zero)
     );
 
-    // 实例化 Flopr
+    // 实例化 Flopr (锁存ALU结果)
     Flopr U_ALUOut (
         .clk(clk), .rst(rst), .in_data(ALU_result), .out_data(ALU_result_r)
     );
@@ -118,11 +129,6 @@ module riscv(clk, rst);
     DM U_DM (
         .Addr(ALU_result_r[11:2]), .WD(RD2_r), .DMCtrl(DMCtrl), .clk(clk), .RD(RD)
     );
-
-    //// 实例化 Flopr
-    //Flopr U_DR (
-    //    .clk(clk), .rst(rst), .in_data(RD), .out_data(DR_out)
-    //);
 
     assign DR_out = RD;
 endmodule

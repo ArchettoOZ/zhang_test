@@ -1,39 +1,44 @@
-#include <stdio.h>
-
-int main()
-{
-    asm volatile ("ori x23,x0 ,123   ");
-    asm volatile ("ori x24,x0 ,0x678 ");
-    asm volatile ("ori x1 ,x0 ,8     ");
-    asm volatile ("ori x2 ,x0 ,12    ");
-    asm volatile ("ori x3 ,x0 ,0     ");
-    asm volatile ("add x11,x2 ,x1    ");
-    asm volatile ("sub x12,x2 ,x1    ");
-    asm volatile ("addi x13,x2 ,1    ");
-    asm volatile ("or  x14,x2 ,x3    ");
-    asm volatile ("and x15,x1 ,x2    ");
-    asm volatile ("xor x19,x2 ,x1    ");
-    asm volatile ("ori x4 ,x0 ,4     ");
-    asm volatile ("sll x7 ,x2 ,x4    ");
-    asm volatile ("ori x15,x0 ,128   ");
-    asm volatile ("srl x6 ,x15,x4    ");
-    asm volatile ("sra x5 ,x15,x4    ");
-    asm volatile ("ori x4 ,x0 ,4     ");
-    asm volatile ("sw  x4 ,-4(x1)    ");
-    asm volatile ("sw  x2 , 0(x0)    ");
-    asm volatile ("sw  x3 , 4(x0)    ");
-    asm volatile ("lw  x5 , -8(x1)   ");
-    asm volatile ("sll x5 ,x2 ,x4    ");
-    asm volatile ("__addi:           ");
-    asm volatile ("addi x3 ,x2 ,1    ");
-    asm volatile ("or  x2 ,x3 ,x0    ");
-    asm volatile ("bne x3 ,x5 ,__addi");
-    asm volatile ("addi x29,x0 ,76   ");
-    asm volatile ("addi x27,x0 ,0xab ");
-    asm volatile ("sw  x27,4(x29)    ");
-    asm volatile ("jal x0,_jtest     ");
-    asm volatile ("ori x0 ,x1 ,0     ");
-    asm volatile ("ori x0 ,x1 ,0     ");
-    asm volatile ("__jtest:          ");
-    asm volatile ("lw  x28,4(x29)    ");
-}
+// 多周期RISC-V CPU测试程序 - 测试16条指令
+// add sub and or sll srl sra xor ori addi lw sw beq bne jal jalr
+// 每条指令的机器码见 code.hex
+//
+// 地址  指令                    说明                        预期结果
+// 0x00: addi x1, x0, 10       // x1 = 10                  x1 = 0x0000000A
+// 0x04: addi x2, x0, 20       // x2 = 20                  x2 = 0x00000014
+// 0x08: addi x3, x0, -5       // x3 = -5                  x3 = 0xFFFFFFFB
+// 0x0C: add  x4, x1, x2       // x4 = x1 + x2 = 30       x4 = 0x0000001E
+// 0x10: sub  x5, x2, x1       // x5 = x2 - x1 = 10       x5 = 0x0000000A
+// 0x14: and  x6, x1, x2       // x6 = x1 & x2 = 0        x6 = 0x00000000
+// 0x18: or   x7, x1, x2       // x7 = x1 | x2 = 30       x7 = 0x0000001E
+// 0x1C: xor  x8, x1, x2       // x8 = x1 ^ x2 = 30       x8 = 0x0000001E
+// 0x20: ori  x9, x0, 0xFF     // x9 = 0xFF                x9 = 0x000000FF
+// 0x24: addi x10, x0, 3       // x10 = 3 (移位量)         x10 = 0x00000003
+// 0x28: sll  x11, x1, x10     // x11 = 10 << 3 = 80       x11 = 0x00000050
+// 0x2C: srl  x12, x9, x10     // x12 = 0xFF >> 3 = 31     x12 = 0x0000001F
+// 0x30: sra  x13, x3, x10     // x13 = -5 >>> 3 = -1      x13 = 0xFFFFFFFF
+// 0x34: sw   x1, 0(x0)        // MEM[0] = 10
+// 0x38: sw   x2, 4(x0)        // MEM[4] = 20
+// 0x3C: lw   x14, 0(x0)       // x14 = MEM[0] = 10        x14 = 0x0000000A
+// 0x40: lw   x15, 4(x0)       // x15 = MEM[4] = 20        x15 = 0x00000014
+// 0x44: beq  x14, x1, +8      // x14==x1 → 跳转到0x4C
+// 0x48: addi x16, x0, 0x99    // 不应该执行               x16 应保持 0
+// 0x4C: addi x17, x0, 1       // x17 = 1 (标记beq成功)    x17 = 0x00000001
+// 0x50: bne  x1, x2, +8       // x1!=x2 → 跳转到0x58
+// 0x54: addi x18, x0, 0x99    // 不应该执行               x18 应保持 0
+// 0x58: addi x19, x0, 2       // x19 = 2 (标记bne成功)    x19 = 0x00000002
+// 0x5C: jal  x20, +8          // x20 = PC+4 = 0x60, 跳到0x64
+// 0x60: addi x21, x0, 0x99    // 不应该执行               x21 应保持 0
+// 0x64: addi x22, x0, 3       // x22 = 3 (标记jal成功)    x22 = 0x00000003
+// 0x68: jalr x23, x20, 0      // x23 = PC+4 = 0x6C, 跳到x20=0x60
+// 0x6C: addi x24, x0, 0x99    // 不应该执行(jalr跳回0x60) x24 应保持 0 — 但实际会执行(见下)
+// 注意: jalr跳转到x20=0x60, 执行0x60处的addi x21,x0,0x99
+// 0x60: addi x21, x0, 0x99    // jalr跳转后执行            x21 = 0x00000099 (从jalr跳回)
+// 然后继续执行0x64, 0x68... 会形成循环
+// 为避免无限循环,改用不同的测试方案:
+//
+// 修正版: jalr测试直接跳到后面的地址
+// 0x68: addi x25, x0, 0x70    // x25 = 0x70 (jalr目标地址)
+// 0x6C: jalr x23, x25, 0      // x23 = PC+4 = 0x70, 跳到x25=0x70
+// 0x70: addi x26, x0, 4       // x26 = 4 (标记jalr成功)   x26 = 0x00000004
+// 0x74: addi x27, x0, 0x55    // x27 = 0x55 (最终标记)    x27 = 0x00000055
+// 0x78: beq  x0, x0, 0        // 死循环(程序结束)
