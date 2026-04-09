@@ -22,7 +22,8 @@ module NPC(NPCOp,Offset12,Offset20,PC,rs,PCA4, NPC);
             `NPC_rs         : NPC = rs;                             //指令地址跳转为rs
             `NPC_Offset20   : NPC = $signed({1'b0,PC}) + $signed(Offset21); //指令地址跳转
         endcase
+        PCA4 = PC + 4; //计算PC+4的值
     end
 
-    PCA4 = PC + 4;
+    
 endmodule

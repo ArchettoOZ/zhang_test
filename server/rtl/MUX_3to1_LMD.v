@@ -22,7 +22,7 @@
 module MUX_3to1_LMD(X,Y,Z,control,out);
     input [31:0] X;         //临时寄存器ALU0中的内容
     input [31:0] Y;         //临时寄存器LMD中的内容
-    input [31:2] Z;         //PC+4
+    input [31:0] Z;         //PC+4
     input [1:0] control;    //选择控制信号
     output reg[31:0] out;   //输出选择结果
 
